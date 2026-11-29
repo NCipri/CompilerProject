@@ -1,0 +1,9 @@
+*.class
+MiniKotlin.java
+MiniKotlinConstants.java
+MiniKotlinTokenManager.java
+Token.java
+TokenMgrError.java
+SimpleCharStream.java
+ParseException.java
+Exemplo*.java

@@ -1,0 +1,196 @@
+PARSER_BEGIN(MiniKotlin)
+import java.io.*;
+public class MiniKotlin {
+
+  public static void main(String args[]) throws IOException {
+
+ 	MiniKotlin analisador = new MiniKotlin(new FileInputStream(args[0]));
+ 	try {
+ 	  analisador.Kotlin();
+ 	  System.out.println("Programa sintaticamente correto!");
+ 	} catch (TokenMgrError e) {
+ 	  System.out.println("Erro léxico: " + e.getMessage());
+ 	  System.exit(1);
+ 	} catch (ParseException e) {
+ 	  System.out.println("Erro sintático: " + e.getMessage());
+ 	  System.exit(1);
+ 	}
+  }
+
+}
+
+PARSER_END(MiniKotlin)
+
+SKIP :
+{
+  " "
+| "\t"
+| "\n"
+| "\r"
+}
+
+/* Palavras reservadas (devem vir antes de ID) */
+TOKEN :
+{
+  <MAIN: "main">
+| <FN: "fun">
+| <LET: "var">
+| <FLOAT: "Float">
+| <BOOLEAN: "Boolean">
+| <VOID: "Void">
+| <IF: "if">
+| <WHILE: "while">
+| <READFLOAT: "readFloat">
+| <RETURN: "return">
+| <PRINT: "print">
+| <TRUE: "true">
+| <FALSE: "false">
+}
+
+/* Símbolos e operadores */
+TOKEN :
+{
+  <APAR: "(">
+| <FPAR: ")">
+| <BEGIN: "{">
+| <END: "}">
+| <DOISPONTOS: ":">
+| <PVIRGULA: ";">
+| <VIRGULA: ",">
+| <IGUAL: "==">
+| <ATRIB: "=">
+| <SOMA: "+">
+| <SUB: "-">
+| <MULT: "*">
+| <DIV: "/">
+| <AND: "&&">
+| <OR: "||">
+| <MENOR: "<">
+| <MAIOR: ">">
+}
+
+/* Literais e identificadores */
+TOKEN :
+{
+  <NUM : <DIGITOS> ("." <DIGITOS>)? ("E" ("+" | "-")? <DIGITOS>)? >
+| <ID: <LETRA> (<LETRA> | <DIGITO>)* ("_" (<LETRA> | <DIGITO>)+)* >
+| <#DIGITOS: (<DIGITO>)+ >
+| <#DIGITO: ["0"-"9"] >
+| <#LETRA: ["a"-"z","A"-"Z"] >
+}
+
+
+
+/*
+ * Gramática do MiniKotlin reescrita para o JavaCC (LL(1)):
+ *  - recursões à esquerda (VARDECL, SEQCOMANDOS, FUNC, LISTAEXP, LISTAARG)
+ *    foram substituídas por repetições ( ... )* ;
+ *  - alternativas que começam com o mesmo símbolo (as do COMANDO e do FATOR
+ *    que começam com TOKEN_id) foram fatoradas à esquerda.
+ */
+
+// KOTLIN -> MAIN FUNCAO*      (FUNC gera uma ou mais funções, logo FUNC? = FUNCAO*)
+void Kotlin () :
+{}
+{
+  Main() ( Funcao() )* <EOF>
+}
+
+// MAIN -> "fun" "main" "(" ")" "{" VARDECL SEQCOMANDOS "}"
+void Main () :
+{}
+{
+  <FN> <MAIN> <APAR> <FPAR> <BEGIN> VarDecl() SeqComandos() <END>
+}
+
+// VARDECL -> ( "var" TOKEN_id ":" TIPO ";" )*
+void VarDecl () :
+{}
+{
+  ( <LET> <ID> <DOISPONTOS> Tipo() <PVIRGULA> )*
+}
+
+// TIPO -> "Float" | "Boolean" | "Void"
+void Tipo () :
+{}
+{
+  <FLOAT> | <BOOLEAN> | <VOID>
+}
+
+// SEQCOMANDOS -> ( COMANDO )*
+void SeqComandos () :
+{}
+{
+  ( Comando() )*
+}
+
+// COMANDO -> TOKEN_id RESTOID
+//          | "if" EXP "{" SEQCOMANDOS "}" ";"
+//          | "while" EXP "{" SEQCOMANDOS "}" ";"
+//          | "return" EXP ";"
+//          | "print" EXP ";"
+void Comando () :
+{}
+{
+  <ID> RestoId()
+| <IF> Exp() <BEGIN> SeqComandos() <END> <PVIRGULA>
+| <WHILE> Exp() <BEGIN> SeqComandos() <END> <PVIRGULA>
+| <RETURN> Exp() <PVIRGULA>
+| <PRINT> Exp() <PVIRGULA>
+}
+
+// RESTOID -> "=" ( "readFloat" "(" ")" | EXP ) ";"     (atribuição / leitura)
+//          | "(" LISTAEXP? ")" ";"                       (chamada de função)
+void RestoId () :
+{}
+{
+  <ATRIB> ( <READFLOAT> <APAR> <FPAR> | Exp() ) <PVIRGULA>
+| <APAR> [ ListaExp() ] <FPAR> <PVIRGULA>
+}
+
+// EXP -> "(" EXP OP EXP ")" | FATOR
+void Exp () :
+{}
+{
+  <APAR> Exp() Op() Exp() <FPAR>
+| Fator()
+}
+
+// FATOR -> TOKEN_id ( "(" LISTAEXP? ")" )? | TOKEN_numliteral | "true" | "false"
+void Fator () :
+{}
+{
+  <ID> [ <APAR> [ ListaExp() ] <FPAR> ]
+| <NUM>
+| <TRUE>
+| <FALSE>
+}
+
+// OP -> "+" | "-" | "*" | "/" | "&&" | "||" | "<" | ">" | "=="
+void Op () :
+{}
+{
+  <SOMA> | <SUB> | <MULT> | <DIV> | <AND> | <OR> | <MENOR> | <MAIOR> | <IGUAL>
+}
+
+// LISTAEXP -> EXP ( "," EXP )*
+void ListaExp () :
+{}
+{
+  Exp() ( <VIRGULA> Exp() )*
+}
+
+// FUNCAO -> "fun" TOKEN_id "(" LISTAARG? ")" ":" TIPO "{" VARDECL SEQCOMANDOS "}"
+void Funcao () :
+{}
+{
+  <FN> <ID> <APAR> [ ListaArg() ] <FPAR> <DOISPONTOS> Tipo()
+  <BEGIN> VarDecl() SeqComandos() <END>
+}
+
+// LISTAARG -> TOKEN_id ":" TIPO ( "," TOKEN_id ":" TIPO )*
+void ListaArg () :
+{}
+{
+  <ID> <DOISPONTOS> Tipo() ( <VIRGULA> <ID> <DOISPONTOS> Tipo() )*
+}

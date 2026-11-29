@@ -1,0 +1,279 @@
+PARSER_BEGIN(MiniKotlin)
+import java.io.*;
+import java.util.*;
+import ast.*;
+
+public class MiniKotlin {
+
+  public static void main(String args[]) throws IOException {
+    if (args.length != 1) {
+      System.out.println("Uso: java MiniKotlin arquivo.kt");
+      System.exit(1);
+    }
+    try {
+      MiniKotlin analisador = new MiniKotlin(new FileInputStream(args[0]));
+      Prog arvore = analisador.KOTLIN();
+      geraCodigo(arvore, args[0]);
+    } catch (FileNotFoundException e) {
+      System.out.println("Arquivo não encontrado: " + args[0]);
+      System.exit(1);
+    } catch (TokenMgrError e) {
+      System.out.println("Erro léxico: " + e.getMessage());
+      System.exit(1);
+    } catch (ParseException e) {
+      System.out.println("Erro sintático: " + e.getMessage());
+      System.exit(1);
+    }
+  }
+
+  public static void geraCodigo(Prog prog, String arquivo) throws IOException {
+    Backend.geraCodigo(prog, arquivo);
+  }
+
+}
+
+PARSER_END(MiniKotlin)
+
+SKIP :
+{
+  " "
+  | "\t"
+  | "\n"
+  | "\r"
+}
+
+TOKEN :
+{
+  <MAIN: "main">
+  | <FN: "fun">
+  | <LET: "var">
+  | <FLOAT: "Float">
+  | <BOOLEAN: "Boolean">
+  | <VOID: "Void">
+  | <IF: "if">
+  | <WHILE: "while">
+  | <READFLOAT: "readFloat">
+  | <RETURN: "return">
+  | <PRINT: "print">
+  | <TRUE: "true">
+  | <FALSE: "false">
+}
+
+TOKEN :
+{
+  <APAR: "(">
+  | <FPAR: ")">
+  | <BEGIN: "{">
+  | <END: "}">
+  | <DOISPONTOS: ":">
+  | <PVIRGULA: ";">
+  | <VIRGULA: ",">
+  | <IGUAL: "==">
+  | <ATRIB: "=">
+  | <SOMA: "+">
+  | <SUB: "-">
+  | <MULT: "*">
+  | <DIV: "/">
+  | <AND: "&&">
+  | <OR: "||">
+  | <MENOR: "<">
+  | <MAIOR: ">">
+}
+
+TOKEN :
+{
+  <NUM : <DIGITOS> ("." <DIGITOS>)? ("E" ("+" | "-")? <DIGITOS>)? >
+  | <ID: <LETRA> (<LETRA> | <DIGITO>)* ("_" (<LETRA> | <DIGITO>)+)* >
+  | <#DIGITOS: (<DIGITO>)+ >
+  | <#DIGITO: ["0"-"9"] >
+  | <#LETRA: ["a"-"z","A"-"Z"] >
+}
+
+// KOTLIN -> MAIN FUNCAO*
+Prog KOTLIN () :
+  {
+    Main m;
+    Fun f;
+    ArrayList<Fun> funs = new ArrayList<Fun>();
+  }
+  {
+    m = Main() ( f = Funcao() { funs.add(f); } )* <EOF>
+    { return new Prog(m, funs); }
+  }
+
+// MAIN -> "fun" "main" "(" ")" "{" VARDECL SEQCOMANDOS "}"
+Main Main () :
+  {
+    ArrayList<VarDecl> vars;
+    ArrayList<Comando> coms;
+  }
+  {
+    <FN> <MAIN> <APAR> <FPAR> <BEGIN> vars = VarDecl() coms = SeqComandos() <END>
+    { return new Main(vars, coms); }
+  }
+
+// VARDECL -> ( "var" TOKEN_id ":" TIPO ";" )*
+ArrayList<VarDecl> VarDecl () :
+  {
+    ArrayList<VarDecl> vars = new ArrayList<VarDecl>();
+    Token t;
+    String tipo;
+  }
+  {
+    ( <LET> t = <ID> <DOISPONTOS> tipo = Tipo() <PVIRGULA> { vars.add(new VarDecl(tipo, t.image)); } )*
+    { return vars; }
+  }
+
+// TIPO -> "Float" | "Boolean" | "Void"
+String Tipo () :
+  {
+    Token t;
+  }
+  {
+    ( t = <FLOAT> | t = <BOOLEAN> | t = <VOID> )
+    { return t.image; }
+  }
+
+// SEQCOMANDOS -> ( COMANDO )*
+ArrayList<Comando> SeqComandos () :
+  {
+    ArrayList<Comando> coms = new ArrayList<Comando>();
+    Comando c;
+  }
+  {
+    ( c = Comando() { coms.add(c); } )*
+    { return coms; }
+  }
+
+// COMANDO -> TOKEN_id RESTOID | "if" EXP "{" SEQCOMANDOS "}" ";" | "while" EXP "{" SEQCOMANDOS "}" ";" | "return" EXP ";" | "print" EXP ";"
+Comando Comando () :
+  {
+    Token t;
+    Exp e;
+    ArrayList<Comando> bloco;
+    Comando c;
+  }
+  {
+    t = <ID> c = RestoId(t.image, t.beginLine)
+    { return c; }
+
+    | t = <IF> e = Exp() <BEGIN> bloco = SeqComandos() <END> <PVIRGULA>
+    { return new CIf(t.beginLine, e, bloco); }
+
+    | t = <WHILE> e = Exp() <BEGIN> bloco = SeqComandos() <END> <PVIRGULA>
+    { return new CWhile(t.beginLine, e, bloco); }
+
+    | t = <RETURN> e = Exp() <PVIRGULA>
+    { return new CReturn(t.beginLine, e); }
+
+    | t = <PRINT> e = Exp() <PVIRGULA>
+    { return new CPrint(t.beginLine, e); }
+  }
+
+// RESTOID -> "=" ( "readFloat" "(" ")" | EXP ) ";" | "(" LISTAEXP? ")" ";"
+Comando RestoId (String id, int linha) :
+  {
+    Exp e;
+    ArrayList<Exp> args = new ArrayList<Exp>();
+  }
+  {
+    <ATRIB>
+    (
+      <READFLOAT> <APAR> <FPAR> <PVIRGULA>
+      { return new CReadInput(linha, id); }
+
+      | e = Exp() <PVIRGULA>
+      { return new CAtribuicao(linha, id, e); }
+    )
+
+    | <APAR> [ args = ListaExp() ] <FPAR> <PVIRGULA>
+    { return new CChamadaFun(linha, id, args); }
+  }
+
+// EXP -> "(" EXP OP EXP ")" | FATOR
+Exp Exp () :
+  {
+    Exp e1;
+    Exp e2;
+    String op;
+  }
+  {
+    <APAR> e1 = Exp() op = Op() e2 = Exp() <FPAR>
+    { return new EOpExp(op, e1, e2); }
+
+    | e1 = Fator()
+    { return e1; }
+  }
+
+// FATOR -> TOKEN_id ( "(" LISTAEXP? ")" )? | TOKEN_numliteral | "true" | "false"
+Exp Fator () :
+  {
+    Token t;
+    ArrayList<Exp> args = null;
+  }
+  {
+    t = <ID>
+    [ <APAR> { args = new ArrayList<Exp>(); } [ args = ListaExp() ] <FPAR> ]
+
+    {
+      if (args == null) return new EVar(t.image);
+      return new EChamadaFun(t.image, args);
+    }
+
+    | t = <NUM>   { return new EFloat(Float.parseFloat(t.image)); }
+    | <TRUE>      { return new ETrue(); }
+    | <FALSE>     { return new EFalse(); }
+  }
+
+// OP -> "+" | "-" | "*" | "/" | "&&" | "||" | "<" | ">" | "=="
+String Op () :
+  {
+    Token t;
+  }
+  {
+    (
+      t = <SOMA> | t = <SUB> | t = <MULT> | t = <DIV> | t = <AND>
+      | t = <OR> | t = <MENOR> | t = <MAIOR> | t = <IGUAL>
+    )
+    { return t.image; }
+  }
+
+// LISTAEXP -> EXP ( "," EXP )*
+ArrayList<Exp> ListaExp () :
+  {
+    ArrayList<Exp> lista = new ArrayList<Exp>();
+    Exp e;
+  }
+  {
+    e = Exp() { lista.add(e); }
+    ( <VIRGULA> e = Exp() { lista.add(e); } )*
+    { return lista; }
+  }
+
+// FUNCAO -> "fun" TOKEN_id "(" LISTAARG? ")" ":" TIPO "{" VARDECL SEQCOMANDOS "}"
+Fun Funcao () :
+  {
+    Token t;
+    String tipo;
+    ArrayList<ParamFormalFun> params = new ArrayList<ParamFormalFun>();
+    ArrayList<VarDecl> vars;
+    ArrayList<Comando> body;
+  }
+  {
+    <FN> t = <ID> <APAR> [ params = ListaArg() ] <FPAR> <DOISPONTOS> tipo = Tipo()
+    <BEGIN> vars = VarDecl() body = SeqComandos() <END>
+    { return new Fun(t.image, params, tipo, vars, body); }
+  }
+
+// LISTAARG -> TOKEN_id ":" TIPO ( "," TOKEN_id ":" TIPO )*
+ArrayList<ParamFormalFun> ListaArg () :
+  {
+    ArrayList<ParamFormalFun> params = new ArrayList<ParamFormalFun>();
+    Token t;
+    String tipo;
+  }
+  {
+    t = <ID> <DOISPONTOS> tipo = Tipo() { params.add(new ParamFormalFun(tipo, t.image)); }
+    ( <VIRGULA> t = <ID> <DOISPONTOS> tipo = Tipo() { params.add(new ParamFormalFun(tipo, t.image)); } )*
+    { return params; }
+  }

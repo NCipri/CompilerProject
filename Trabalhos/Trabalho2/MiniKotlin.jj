@@ -1,0 +1,120 @@
+PARSER_BEGIN(MiniKotlin)
+import java.io.*;
+public class MiniKotlin {
+
+  public static void main(String args[]) throws ParseException,IOException {
+
+ 	MiniKotlin analisador = new MiniKotlin(new FileInputStream(args[0]));
+ 	try {
+ 	  analisador.Kotlin();
+ 	} catch (TokenMgrError e) {
+ 	  System.out.println("Erro léxico: " + e.getMessage());
+ 	}
+  }
+
+}
+
+PARSER_END(MiniKotlin)
+
+SKIP :
+{
+  " "
+| "\t"
+| "\n"
+| "\r"
+}
+
+/* Palavras reservadas (devem vir antes de ID) */
+TOKEN :
+{
+  <MAIN: "main">
+| <FN: "fun">
+| <LET: "var">
+| <FLOAT: "Float">
+| <BOOLEAN: "Boolean">
+| <VOID: "Void">
+| <IF: "if">
+| <WHILE: "while">
+| <READFLOAT: "readFloat">
+| <RETURN: "return">
+| <PRINT: "print">
+| <TRUE: "true">
+| <FALSE: "false">
+}
+
+/* Símbolos e operadores */
+TOKEN :
+{
+  <APAR: "(">
+| <FPAR: ")">
+| <BEGIN: "{">
+| <END: "}">
+| <DOISPONTOS: ":">
+| <PVIRGULA: ";">
+| <VIRGULA: ",">
+| <IGUAL: "==">
+| <ATRIB: "=">
+| <SOMA: "+">
+| <SUB: "-">
+| <MULT: "*">
+| <DIV: "/">
+| <AND: "&&">
+| <OR: "||">
+| <MENOR: "<">
+| <MAIOR: ">">
+}
+
+/* Literais e identificadores */
+TOKEN :
+{
+  <NUM : <DIGITOS> ("." <DIGITOS>)? ("E" ("+" | "-")? <DIGITOS>)? >
+| <ID: <LETRA> (<LETRA> | <DIGITO>)* ("_" (<LETRA> | <DIGITO>)+)* >
+| <#DIGITOS: (<DIGITO>)+ >
+| <#DIGITO: ["0"-"9"] >
+| <#LETRA: ["a"-"z","A"-"Z"] >
+}
+
+
+
+void Kotlin () :
+{Token t;}
+{
+
+(
+  <MAIN> { System.out.println("Palavra reservada: main");}
+| <FN>   { System.out.println("Palavra reservada: fun");}
+| <LET> { System.out.println("Palavra reservada: var" );}
+| <FLOAT> { System.out.println("Palavra reservada: Float");}
+| <BOOLEAN> { System.out.println("Palavra reservada: Boolean");}
+| <VOID> { System.out.println("Palavra reservada: Void");}
+| <IF> { System.out.println("Palavra reservada: if");}
+| <WHILE> { System.out.println("Palavra reservada: while");}
+| <READFLOAT> { System.out.println("Palavra reservada: readFloat");}
+| <RETURN> { System.out.println("Palavra reservada: return");}
+| <PRINT> { System.out.println("Palavra reservada: print");}
+| <TRUE> { System.out.println("Palavra reservada: true");}
+| <FALSE> { System.out.println("Palavra reservada: false");}
+| <APAR> { System.out.println("Abre parênteses: (");}
+| <FPAR> { System.out.println("Fecha parênteses: )");}
+| <BEGIN> { System.out.println("Abre chaves: {") ;}
+| <END>  { System.out.println("Fecha chaves: }" );}
+| <DOISPONTOS> { System.out.println("Dois pontos: :");}
+| <PVIRGULA> { System.out.println("Ponto e vírgula: ;");}
+| <VIRGULA> { System.out.println("Vírgula: ,");}
+| <ATRIB> { System.out.println("Atribuição: =");}
+| <IGUAL> { System.out.println("Operador igual: ==");}
+| <SOMA> { System.out.println("Operador soma: +");}
+| <SUB> { System.out.println("Operador subtração: -");}
+| <MULT> { System.out.println("Operador multiplicação: *");}
+| <DIV> { System.out.println("Operador divisão: /");}
+| <AND> { System.out.println("Operador e lógico: &&");}
+| <OR> { System.out.println("Operador ou lógico: ||");}
+| <MENOR> { System.out.println("Operador menor: <");}
+| <MAIOR> { System.out.println("Operador maior: >");}
+| t=<NUM> { System.out.println("Número: "+ t.image);}
+| t=<ID> { System.out.println("Identificador: "+ t.image);}
+)*
+<EOF>
+
+
+}
